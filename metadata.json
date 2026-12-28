@@ -1,0 +1,5 @@
+{
+  "name": "Antigravity Remote",
+  "description": "Lightweight web wrapper for Antigravity Remote with dark-mode loading progress, host routing, and graceful connection error recovery.",
+  "requestFramePermissions": []
+}

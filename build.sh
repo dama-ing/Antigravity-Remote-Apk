@@ -1,57 +1,69 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-PROJECT_DIR="$(cd "$(dirname "$0")" && pwd)"
-SDK_DIR="/opt/android-sdk"
-BUILD_TOOLS="${SDK_DIR}/build-tools/35.0.0"
-PLATFORM_JAR="${SDK_DIR}/platforms/android-35/android.jar"
+ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"
+PLATFORM_DIR="$ANDROID_HOME/platforms/android-35"
+BUILD_TOOLS="${BUILD_TOOLS:-$(ls -d "$ANDROID_HOME/build-tools/"* 2>/dev/null | sort -V | tail -n 1)}"
 
-OUT_DIR="${PROJECT_DIR}/build"
-rm -rf "${OUT_DIR}"
-mkdir -p "${OUT_DIR}/gen" "${OUT_DIR}/classes" "${OUT_DIR}/dex" "${OUT_DIR}/compiled_res"
+AAPT2="$BUILD_TOOLS/aapt2"
+D8="$BUILD_TOOLS/d8"
+ZIPALIGN="$BUILD_TOOLS/zipalign"
+APKSIGNER="$BUILD_TOOLS/apksigner"
+ANDROID_JAR="$PLATFORM_DIR/android.jar"
 
-echo "1) Compiling resources with aapt2..."
-"${BUILD_TOOLS}/aapt2" compile --dir "${PROJECT_DIR}/res" -o "${OUT_DIR}/compiled_res.zip"
+BUILD_DIR="build"
+GEN_DIR="$BUILD_DIR/gen"
+OBJ_DIR="$BUILD_DIR/obj"
+DEX_DIR="$BUILD_DIR/dex"
+RES_DIR="$BUILD_DIR/res"
 
-echo "2) Linking resources and generating R.java..."
-"${BUILD_TOOLS}/aapt2" link \
-  -o "${OUT_DIR}/unsigned.apk" \
-  -I "${PLATFORM_JAR}" \
-  --manifest "${PROJECT_DIR}/AndroidManifest.xml" \
-  --java "${OUT_DIR}/gen" \
-  --auto-add-overlay \
-  "${OUT_DIR}/compiled_res.zip"
+KEYSTORE="$BUILD_DIR/debug.keystore"
+UNSIGNED_APK="$BUILD_DIR/app-unsigned.apk"
+ALIGNED_APK="$BUILD_DIR/app-aligned.apk"
+OUTPUT_APK="Antigravity-Remote.apk"
 
-echo "3) Compiling Java sources..."
+rm -rf "$BUILD_DIR" "$OUTPUT_APK"
+mkdir -p "$GEN_DIR" "$OBJ_DIR" "$DEX_DIR" "$RES_DIR"
+
+echo "1. Compiling resources with aapt2..."
+"$AAPT2" compile --dir res -o "$RES_DIR/resources.zip"
+
+echo "2. Linking resources and generating R.java..."
+"$AAPT2" link \
+  -I "$ANDROID_JAR" \
+  --manifest AndroidManifest.xml \
+  --java "$GEN_DIR" \
+  --min-sdk-version 24 \
+  --target-sdk-version 35 \
+  -o "$UNSIGNED_APK" \
+  "$RES_DIR/resources.zip"
+
+echo "3. Compiling Java sources (Java 11)..."
 javac -source 11 -target 11 \
-  -classpath "${PLATFORM_JAR}" \
-  -d "${OUT_DIR}/classes" \
-  "${PROJECT_DIR}/src/com/antigravity/remote/MainActivity.java" \
-  "${OUT_DIR}/gen/com/antigravity/remote/R.java"
+  -classpath "$ANDROID_JAR" \
+  -d "$OBJ_DIR" \
+  $(find "$GEN_DIR" src -name "*.java")
 
-echo "4) Converting bytecode to DEX with d8..."
-"${BUILD_TOOLS}/d8" \
-  --lib "${PLATFORM_JAR}" \
+echo "4. Dexing bytecode with d8..."
+"$D8" \
   --min-api 24 \
-  --output "${OUT_DIR}/dex" \
-  $(find "${OUT_DIR}/classes" -name "*.class")
+  --lib "$ANDROID_JAR" \
+  --output "$DEX_DIR" \
+  $(find "$OBJ_DIR" -name "*.class")
 
-echo "5) Packaging classes.dex into APK..."
-cp "${OUT_DIR}/unsigned.apk" "${OUT_DIR}/with_dex.apk"
-(cd "${OUT_DIR}/dex" && python3 -c "
+echo "5. Injecting classes.dex into APK..."
+python3 - <<PY
 import zipfile
-with zipfile.ZipFile('${OUT_DIR}/with_dex.apk', 'a', compression=zipfile.ZIP_DEFLATED) as zf:
-    zf.write('classes.dex', 'classes.dex')
-")
+with zipfile.ZipFile("$UNSIGNED_APK", "a", compression=zipfile.ZIP_DEFLATED) as zf:
+    zf.write("$DEX_DIR/classes.dex", "classes.dex")
+PY
 
-echo "6) Aligning APK with zipalign..."
-"${BUILD_TOOLS}/zipalign" -f -p 4 "${OUT_DIR}/with_dex.apk" "${OUT_DIR}/aligned.apk"
+echo "6. Aligning APK with zipalign..."
+"$ZIPALIGN" -f -p 4 "$UNSIGNED_APK" "$ALIGNED_APK"
 
-KEYSTORE="${PROJECT_DIR}/debug.keystore"
-if [ ! -f "${KEYSTORE}" ]; then
-  echo "7) Creating debug keystore..."
+if [ ! -f "$KEYSTORE" ]; then
   keytool -genkeypair -v \
-    -keystore "${KEYSTORE}" \
+    -keystore "$KEYSTORE" \
     -storepass android \
     -alias androiddebugkey \
     -keypass android \
@@ -61,16 +73,13 @@ if [ ! -f "${KEYSTORE}" ]; then
     -dname "CN=Android Debug,O=Android,C=US"
 fi
 
-FINAL_APK="${OUT_DIR}/Antigravity-Remote.apk"
-echo "8) Signing APK with apksigner..."
-"${BUILD_TOOLS}/apksigner" sign \
-  --ks "${KEYSTORE}" \
+echo "7. Signing APK with apksigner..."
+"$APKSIGNER" sign \
+  --ks "$KEYSTORE" \
   --ks-pass pass:android \
   --ks-key-alias androiddebugkey \
   --key-pass pass:android \
-  --out "${FINAL_APK}" \
-  "${OUT_DIR}/aligned.apk"
+  --out "$OUTPUT_APK" \
+  "$ALIGNED_APK"
 
-echo "9) Verifying APK signature..."
-"${BUILD_TOOLS}/apksigner" verify --verbose "${FINAL_APK}" | head -n 10
-ls -lh "${FINAL_APK}"
+echo "Build complete: $OUTPUT_APK"

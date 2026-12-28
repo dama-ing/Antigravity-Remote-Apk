@@ -1,20 +1,21 @@
-# Android / Gradle
-.gradle/
+# Android build outputs
 build/
-captures/
-
-# Raw Build Output
-out/
+.gradle/
+local.properties
 *.apk
+*.ap_
 *.dex
 *.class
-
-# Security
+*.idsig
 *.keystore
-*.jks
 
-# IDEs
+# IDE & OS
 .idea/
 *.iml
-.vscode/
 .DS_Store
+
+# Minimal local workspace package.json (excluded from repo)
+package.json
+package-lock.json
+bun.lock
+node_modules/
