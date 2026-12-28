@@ -36,6 +36,31 @@ A standard automated build system.
 - **Best for**: Adding external libraries, CI/CD integration, and scaling the project.
 
 
+
+## 📱 Deployment & Updates
+
+### How to Update the App
+To apply changes to the application and update the version on your device:
+
+1. **Modify Code/Resources**: Make your changes in `src/` or `res/`.
+2. **Update Version (Optional)**: 
+   - For **Raw Build**: Edit `AndroidManifest.xml` (`android:versionCode` and `android:versionName`).
+   - For **Gradle Build**: Edit `build.gradle` (`versionCode` and `versionName`).
+3. **Compile the APK**:
+   - Using Raw Script: `./build.sh`
+   - Using Gradle: `./gradlew assembleDebug`
+4. **Install on Device**:
+   - Use ADB (Android Debug Bridge) to install the new version:
+     ```bash
+     # For Raw build:
+     adb install -r out/Antigravity-Remote.apk
+     
+     # For Gradle build:
+     adb install -r app/build/outputs/apk/debug/app-debug.apk
+     ```
+   - The `-r` flag ensures the app is re-installed/updated while keeping the application data.
+
+
 ## 📋 Requirements
 - Android SDK Build-Tools
 - Java JDK 11
