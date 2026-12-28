@@ -1,0 +1,20 @@
+# Android / Gradle
+.gradle/
+build/
+captures/
+
+# Raw Build Output
+out/
+*.apk
+*.dex
+*.class
+
+# Security
+*.keystore
+*.jks
+
+# IDEs
+.idea/
+*.iml
+.vscode/
+.DS_Store
